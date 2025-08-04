@@ -1,0 +1,1637 @@
+<template>
+    <div>
+        <app-route :title="title" :routes="routes">
+        </app-route>
+
+        <app-container customClass="pa-0">
+            <template v-slot:actions>
+                <v-spacer></v-spacer>
+
+                <v-btn small plain class="mr-2" @click=closeForm()>Cerrar</v-btn>
+                <v-btn small class="mr-2" :disabled="step == 1" outlined @click="lastStep()">Anterior</v-btn>
+                <v-btn small class="mr-2" :disabled="step == 4" outlined @click="nextStep()">Siguiente</v-btn>
+                <v-btn small class="mr-2" :disabled="step < 4" color="primary" @click="saveForm()">Guardar</v-btn>
+            </template>
+
+            <template v-slot:content>
+                <v-stepper v-model="step" flat>
+                    <v-stepper-header class="elevation-1">
+                        <v-stepper-step :complete="step > 1" step="1">
+                            Datos generales
+                        </v-stepper-step>
+
+                        <v-divider></v-divider>
+
+                        <v-stepper-step :complete="step > 2" step="2">
+                            Solicitud
+                        </v-stepper-step>
+
+                        <v-divider></v-divider>
+
+                        <v-stepper-step :complete="step > 3" step="3">
+                            Distribución
+                        </v-stepper-step>
+
+                        <v-divider></v-divider>
+
+                        <v-stepper-step :complete="step > 4" step="4">
+                            Vista previa
+                        </v-stepper-step>
+                    </v-stepper-header>
+
+                    <v-stepper-items>
+                        <v-stepper-content step="1">
+                            <v-row dense class="pt-2">
+                                <v-col cols="12" md="6">
+                                    <v-autocomplete :items="departmentsData" :loading="departmentsLoading"
+                                        v-model="requisitionData.departmentId" item-value="id" item-text="name"
+                                        label="Dirección" persistent-hint
+                                        hint="Selecciona la dirección desde el cual se originará tu requisición."
+                                        :error-messages="requisitionDataDepartmentIdErrors"
+                                        @input="$v.requisitionData.departmentId.$touch()"
+                                        @blur="$v.requisitionData.departmentId.$touch()" clearable outlined dense
+                                        :menu-props="{ bottom: true, offsetY: true }" disabled>
+                                    </v-autocomplete>
+                                </v-col>
+                            </v-row>
+
+                            <v-row dense>
+                                <v-col cols="12" md="6">
+                                    <v-autocomplete :items="budgetItemsData" :loading="budgetItemsLoading"
+                                        v-model="requisitionData.budgetItemId" item-value="id" item-text="name"
+                                        label="Partida presupuestal" persistent-hint clearable outlined dense
+                                        :filter="$filterBudget" :error-messages="requisitionDataBudgetItemIdErrors"
+                                        @input="$v.requisitionData.budgetItemId.$touch()"
+                                        @blur="$v.requisitionData.budgetItemId.$touch()"
+                                        :menu-props="{ bottom: true, offsetY: true }">
+                                        <template v-slot:item="{ item }">
+                                            <v-list-item-content>
+                                                <v-list-item-title>{{ item.code }}</v-list-item-title>
+                                                <v-list-item-subtitle>{{ item.name }}</v-list-item-subtitle>
+                                            </v-list-item-content>
+                                        </template>
+                                    </v-autocomplete>
+                                </v-col>
+
+                                <v-col cols="12" md="6">
+                                    <v-text-field v-model="formattedBudget" label="Presupuesto disponible" outlined
+                                        dense disabled hide-details>
+
+                                    </v-text-field>
+                                </v-col>
+
+                                <v-col cols="12">
+                                    <v-file-input v-model="requisitionData.fileOne" :rules="rulesFile"
+                                        truncate-length="15" small-chips label="Cotización" persistent-hint
+                                        hint="Selecciona el archivo." outlined dense accept=".doc,.docx,.xls,.xlsx,.pdf"
+                                        :error-messages="requisitionDataFileOneErrors"
+                                        @input="$v.requisitionData.fileOne.$touch()"
+                                        @blur="$v.requisitionData.fileOne.$touch()">
+                                    </v-file-input>
+                                </v-col>
+
+                                <v-col cols="12" md="6">
+                                    <v-checkbox v-model="requisitionData.hasFileTwo"
+                                        label="¿Es marca y/o proveedor determinado?"></v-checkbox>
+
+                                    <v-file-input v-model="requisitionData.fileTwo" :rules="rulesFile"
+                                        truncate-length="15" small-chips label="Anexo 2" persistent-hint
+                                        hint="Selecciona el archivo." outlined dense accept=".doc,.docx,.xls,.xlsx,.pdf"
+                                        :error-messages="requisitionDataFileTwoErrors"
+                                        @input="$v.requisitionData.fileTwo.$touch()"
+                                        @blur="$v.requisitionData.fileTwo.$touch()">
+                                    </v-file-input>
+                                </v-col>
+
+                                <v-col cols="12" md="6">
+                                    <v-checkbox v-model="requisitionData.hasFileThree"
+                                        label="¿Ocupa instalación?"></v-checkbox>
+
+                                    <v-file-input v-model="requisitionData.fileThree" :rules="rulesFile"
+                                        truncate-length="15" small-chips label="Validación de infraestructura"
+                                        persistent-hint hint="Selecciona el archivo." outlined dense
+                                        accept=".doc,.docx,.xls,.xlsx,.pdf"
+                                        :error-messages="requisitionDataFileThreeErrors"
+                                        @input="$v.requisitionData.fileThree.$touch()"
+                                        @blur="$v.requisitionData.fileThree.$touch()">
+                                    </v-file-input>
+                                </v-col>
+
+                                <v-col cols="12" v-if="budget != null && budget <= 0">
+                                    <v-alert type="error">
+                                        Tu dirección no cuenta con presupuesto para esa partida
+                                    </v-alert>
+                                </v-col>
+                            </v-row>
+                        </v-stepper-content>
+
+                        <v-stepper-content step="2">
+                            <div v-if="validationErrors.length">
+                                <v-alert type="error" dense>
+                                    <p>Por favor, complete los siguientes campos requeridos:</p>
+                                    <ul>
+                                        <li v-for="(error, index) in validationErrors" :key="index">{{ error }}
+                                        </li>
+                                    </ul>
+                                </v-alert>
+                            </div>
+
+                            <v-data-table :items="requisitionData.items" :headers="itemsHeaders" :items-per-page="-1"
+                                hide-default-footer dense>
+                                <template v-slot:top>
+                                    <v-toolbar dense color="transparent" flat>
+                                        <v-spacer></v-spacer>
+
+                                        <v-btn small outlined @click="itemDialog = !itemDialog">Agregar</v-btn>
+                                    </v-toolbar>
+                                </template>
+
+                                <template v-slot:item.itemId="{ item }">
+                                    {{ itemsData.find(e => e.id == item.itemId)?.sku }}
+                                </template>
+
+                                <template v-slot:item.unitValue="{ item }">
+                                    {{ item.unitValue | currency }}
+                                </template>
+
+                                <template v-slot:item.actions="{ item }">
+                                    <v-btn small icon color="secondary" @click="editItem(item)">
+                                        <v-icon>mdi-pencil</v-icon>
+                                    </v-btn>
+                                    <v-btn small icon color="error" @click="deleteItem()">
+                                        <v-icon>mdi-delete</v-icon>
+                                    </v-btn>
+                                </template>
+                            </v-data-table>
+                        </v-stepper-content>
+
+                        <v-stepper-content step="3">
+                            <div v-if="distributionError">
+                                <v-alert type="error" dense>
+                                    Se deben de ingresar todas las distribuciones
+                                </v-alert>
+                            </div>
+
+                            <p class="mb-5">
+                                Registros completados: {{ completedRecords.text }}
+                            </p>
+
+                            <v-expansion-panels focusable multiple>
+                                <v-expansion-panel v-for="(item, index) in requisitionData.items" :key="index">
+                                    <v-expansion-panel-header v-slot="{ open }">
+                                        <v-row no-gutters>
+                                            <v-col cols="6">
+                                                {{ itemDetails[item.itemId] }}
+                                            </v-col>
+                                            <v-col cols="3" class="text--secondary">
+                                                Cantidad: {{ item.amount }}
+                                            </v-col>
+                                        </v-row>
+                                    </v-expansion-panel-header>
+                                    <v-expansion-panel-content>
+                                        <v-toolbar v-if="canAddDistribution(item)" flat dense>
+                                            <v-spacer></v-spacer>
+                                            <v-btn small outlined color="primary" @click="addDistributionElement(item)">
+                                                Agregar
+                                            </v-btn>
+                                        </v-toolbar>
+
+                                        <v-simple-table dense>
+                                            <template v-slot:default>
+                                                <thead>
+                                                    <tr>
+                                                        <th>
+                                                            Cantidad
+                                                        </th>
+                                                        <th>
+                                                            Lugar de entrega
+                                                        </th>
+                                                        <th>
+                                                            Usuario
+                                                        </th>
+                                                        <th>
+                                                            Domicilio
+                                                        </th>
+                                                        <th>
+                                                            Contacto
+                                                        </th>
+                                                        <th>
+                                                            Telefono
+                                                        </th>
+                                                        <th>
+                                                            Acciones
+                                                        </th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    <tr v-for="(subItem, SubIndex) in item.distribution"
+                                                        :key="SubIndex">
+
+                                                        <td>
+                                                            {{ subItem.amount }}
+                                                        </td>
+                                                        <td>
+                                                            {{ subItem.center }}
+                                                        </td>
+                                                        <td>
+                                                            {{ subItem.user }}
+                                                        </td>
+                                                        <td>
+                                                            {{ subItem.address }}
+                                                        </td>
+                                                        <td>
+                                                            {{ subItem.contact }}
+                                                        </td>
+                                                        <td>
+                                                            {{ subItem.phone }}
+                                                        </td>
+                                                        <td>
+                                                            <v-btn v-if="item.mode == 'individual'" x-small outlined
+                                                                color="secondary"
+                                                                @click="editDistributionElement(item, subItem)">Editar</v-btn>
+
+                                                            <v-btn x-small outlined color="error"
+                                                                @click="deleteDistributionElement(item, SubIndex)">Eliminar</v-btn>
+                                                        </td>
+                                                    </tr>
+                                                </tbody>
+                                            </template>
+                                        </v-simple-table>
+                                    </v-expansion-panel-content>
+                                </v-expansion-panel>
+                            </v-expansion-panels>
+                        </v-stepper-content>
+
+                        <v-stepper-content step="4">
+                            <v-row dense class="pt-2">
+                                <v-col cols="12" md="6">
+                                    <v-select :items="departmentsData" v-model="requisitionData.departmentId"
+                                        item-value="id" item-text="name" label="Dirección" outlined dense disabled>
+                                    </v-select>
+                                </v-col>
+
+                                <v-col cols="12" md="6">
+                                    <v-select :items="budgetItemsData" v-model="requisitionData.budgetItemId"
+                                        item-value="id" item-text="name" label="Partida presupuestal" outlined dense
+                                        disabled>
+                                    </v-select>
+                                </v-col>
+                            </v-row>
+
+                            <v-expansion-panels focusable dense multiple>
+                                <v-expansion-panel v-for="(item, index) in requisitionData.items" :key="index">
+                                    <v-expansion-panel-header v-slot="{ open }">
+                                        <v-row no-gutters>
+                                            <v-col cols="6">
+                                                {{ itemDetails[item.itemId] }}
+                                            </v-col>
+                                            <v-col cols="3" class="text--secondary">
+                                                Cantidad: {{ item.amount }}
+                                            </v-col>
+                                        </v-row>
+                                    </v-expansion-panel-header>
+                                    <v-expansion-panel-content>
+                                        <v-simple-table dense>
+                                            <template v-slot:default>
+                                                <thead>
+                                                    <tr>
+                                                        <th>
+                                                            Cantidad
+                                                        </th>
+                                                        <th>
+                                                            Lugar de entrega
+                                                        </th>
+                                                        <th>
+                                                            Usuario
+                                                        </th>
+                                                        <th>
+                                                            Domicilio
+                                                        </th>
+                                                        <th>
+                                                            Contacto
+                                                        </th>
+                                                        <th>
+                                                            Telefono
+                                                        </th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    <tr v-for="(subItem, SubIndex) in item.distribution"
+                                                        :key="SubIndex">
+
+                                                        <td>
+                                                            {{ subItem.amount }}
+                                                        </td>
+                                                        <td>
+                                                            {{ subItem.center }}
+                                                        </td>
+                                                        <td>
+                                                            {{ subItem.user }}
+                                                        </td>
+                                                        <td>
+                                                            {{ subItem.address }}
+                                                        </td>
+                                                        <td>
+                                                            {{ subItem.contact }}
+                                                        </td>
+                                                        <td>
+                                                            {{ subItem.phone }}
+                                                        </td>
+                                                    </tr>
+                                                </tbody>
+                                            </template>
+                                        </v-simple-table>
+                                    </v-expansion-panel-content>
+                                </v-expansion-panel>
+                            </v-expansion-panels>
+                        </v-stepper-content>
+                    </v-stepper-items>
+                </v-stepper>
+            </template>
+        </app-container>
+
+        <!-- DIALOGS -->
+        <v-dialog v-model="itemDialog" width="800" fullscreen scrollable>
+            <v-card>
+                <v-card-title class="headline">
+                    {{ formTitle }}
+                </v-card-title>
+
+                <v-card-subtitle class="subtitle-1">
+                    Selecciona el material con su respectiva cantidad, caracteristicas y garantias.
+                </v-card-subtitle>
+
+                <v-card-text>
+                    <v-row dense class="pt-2">
+                        <v-col cols="12" md="8">
+                            <v-autocomplete v-model="itemDataCurrent.itemId" :items="itemsDataFilter"
+                                :search-input.sync="itemSearch" dense clearable outlined label="Material"
+                                item-text="shortName" item-value="id" :filter="filterItems"
+                                :error-messages="itemDataCurrentItemIdErrors"
+                                @input="$v.itemDataCurrent.itemId.$touch()" @blur="$v.itemDataCurrent.itemId.$touch()">
+
+                                <template v-slot:no-data>
+                                    <v-list-item>
+                                        <v-list-item-title>
+                                            No se ha encontrado {{ itemSearch }},
+
+                                            <strong>¿Quieres agregarlo?</strong>
+                                        </v-list-item-title>
+                                    </v-list-item>
+                                </template>
+
+                                <template v-slot:item="{ item }">
+                                    <v-list-item-content>
+                                        <v-list-item-title>
+                                            {{ item.sku }}
+                                        </v-list-item-title>
+                                        <v-list-item-subtitle>
+                                            {{ item.shortName }}
+                                        </v-list-item-subtitle>
+                                    </v-list-item-content>
+                                </template>
+                            </v-autocomplete>
+                        </v-col>
+
+                        <v-col cols="12" md="4">
+                            <v-text-field v-model="itemDataCurrent.amount" @keypress="$intFormat()" outlined dense
+                                label="Cantidad" :error-messages="itemDataCurrentAmountErrors"
+                                @input="$v.itemDataCurrent.amount.$touch();" @blur="$v.itemDataCurrent.amount.$touch()">
+
+                            </v-text-field>
+                        </v-col>
+                    </v-row>
+
+                    <v-tabs v-model="activeTab">
+                        <v-tab to="#characteristics">Caracteristicas</v-tab>
+                        <v-tab to="#guarantees">Garantias</v-tab>
+                    </v-tabs>
+
+                    <v-tabs-items v-model="activeTab">
+                        <v-tab-item value="characteristics">
+                            <v-data-table :headers="groupHeaders" :items="itemDataCurrent.characteristics"
+                                item-value="id" :items-per-page="-1" hide-default-footer>
+                                <template v-slot:top>
+                                    <v-row>
+                                        <v-col align="right">
+                                            <app-help></app-help>
+                                            <v-btn small outlined color="primary" @click="groupDialog = !groupDialog">
+                                                Agregar grupo
+                                            </v-btn>
+                                        </v-col>
+                                    </v-row>
+                                </template>
+
+                                <template v-slot:[`item.actions`]="{ item, index }">
+                                    <v-btn icon @click="moveGroupToUp(index)" :disabled="index === 0">
+                                        <v-icon>mdi-arrow-up</v-icon>
+                                    </v-btn>
+                                    <v-btn icon @click="moveGroupToDown(index)"
+                                        :disabled="index === itemDataCurrent.characteristics.length - 1">
+                                        <v-icon>mdi-arrow-down</v-icon>
+                                    </v-btn>
+                                    <v-btn icon @click="editGroupItem(item)">
+                                        <v-icon>mdi-pencil</v-icon>
+                                    </v-btn>
+                                    <v-btn icon @click="deleteGroupItem(item)">
+                                        <v-icon>mdi-delete</v-icon>
+                                    </v-btn>
+                                </template>
+                            </v-data-table>
+                        </v-tab-item>
+
+                        <v-tab-item value="guarantees">
+                            <v-data-table :headers="guaranteesHeaders" :items="itemDataCurrent.guarantees"
+                                item-value="id" :items-per-page="-1" hide-default-footer>
+                                <template v-slot:top>
+                                    <v-row>
+                                        <v-col align="right">
+                                            <app-help></app-help>
+                                            <v-btn small outlined color="primary"
+                                                @click="guarantyDialog = !guarantyDialog">
+                                                Agregar garantia
+                                            </v-btn>
+                                        </v-col>
+                                    </v-row>
+                                </template>
+
+                                <template v-slot:[`item.actions`]="{ item, index }">
+                                    <v-btn icon @click="moveGuarantyToUp(index)" :disabled="index === 0">
+                                        <v-icon>mdi-arrow-up</v-icon>
+                                    </v-btn>
+                                    <v-btn icon @click="moveGuarantyToDown(index)"
+                                        :disabled="index === itemDataCurrent.guarantees.length - 1">
+                                        <v-icon>mdi-arrow-down</v-icon>
+                                    </v-btn>
+                                    <v-btn icon @click="editGuarantyItem(item)">
+                                        <v-icon>mdi-pencil</v-icon>
+                                    </v-btn>
+                                    <v-btn icon @click="deleteGuarantyItem(item)">
+                                        <v-icon>mdi-delete</v-icon>
+                                    </v-btn>
+                                </template>
+                            </v-data-table>
+                        </v-tab-item>
+                    </v-tabs-items>
+                </v-card-text>
+
+                <v-card-actions>
+                    <v-spacer></v-spacer>
+
+                    <v-btn small plain color="error" @click="closeItem()">
+                        Cerrar
+                    </v-btn>
+
+                    <v-btn small color="primary" @click="addItem()">
+                        Guardar
+                    </v-btn>
+                </v-card-actions>
+            </v-card>
+        </v-dialog>
+
+        <v-dialog v-model="distributionDialog" width="800" scrollable :fullscreen="$vuetify.breakpoint.smAndDown">
+            <v-card>
+                <v-card-title>
+                    {{ formDistributionTitle }}
+                </v-card-title>
+
+                <v-card-text>
+                    <v-row dense class="mt-2">
+                        <v-col cols="12">
+                            <v-text-field v-model="distributionDataCurrent.amount" @keypress="$intFormat()" dense
+                                outlined label="Cantidad" :error-messages="distributionDataCurrentAmountErrors"
+                                @input="$v.distributionDataCurrent.amount.$touch()"
+                                @blur="$v.distributionDataCurrent.amount.$touch()"></v-text-field>
+                        </v-col>
+                        <v-col cols="12" md="6">
+                            <v-autocomplete v-model="distributionDataCurrent.center" :items="branchsData" dense outlined
+                                label="Lugar de entrega" item-text="key" item-value="name"
+                                :menu-props="{ bottom: true, offsetY: true }" :filter="$filterPlaces"
+                                :error-messages="distributionDataCurrentCenterErrors"
+                                @input="$v.distributionDataCurrent.center.$touch()"
+                                @blur="$v.distributionDataCurrent.center.$touch()">
+
+                                <template v-slot:item="{ item }">
+                                    <v-list-item-content>
+                                        <v-list-item-title v-text="item.key"></v-list-item-title>
+                                        <v-list-item-subtitle v-text="item.name"></v-list-item-subtitle>
+                                    </v-list-item-content>
+                                </template>
+
+                                <template v-slot:selection="data">
+                                    {{ data.item.name }}
+                                </template>
+                            </v-autocomplete>
+                        </v-col>
+                        <v-col cols="12" md="6">
+                            <v-autocomplete v-model="distributionDataCurrent.user" :items="userData" dense outlined
+                                label="Usuario" item-text="usua_Mail" item-value="usua_Mail"
+                                :menu-props="{ bottom: true, offsetY: true }"
+                                :error-messages="distributionDataCurrentUserErrors"
+                                @input="$v.distributionDataCurrent.user.$touch()"
+                                @blur="$v.distributionDataCurrent.user.$touch()">
+
+                                <template v-slot:item="{ item }">
+                                    <v-list-item-content>
+                                        <v-list-item-title>
+                                            {{ `${item.usua_Nombre} ${item.usua_APaterno} ${item.usua_AMaterno}`
+                                            }}
+                                        </v-list-item-title>
+                                        <v-list-item-subtitle>
+                                            {{ item.usua_Mail }}
+                                        </v-list-item-subtitle>
+                                    </v-list-item-content>
+                                </template>
+                            </v-autocomplete>
+                        </v-col>
+
+                        <v-col cols="12" md="6">
+                            <v-text-field v-model="distributionDataCurrent.contact" dense outlined label="Contacto"
+                                :error-messages="distributionDataCurrentContactErrors"
+                                @input="$v.distributionDataCurrent.contact.$touch()"
+                                @blur="$v.distributionDataCurrent.contact.$touch()"></v-text-field>
+                        </v-col>
+
+                        <v-col cols="12" md="6">
+                            <v-text-field v-model="distributionDataCurrent.phone" dense outlined label="Telefono"
+                                :error-messages="distributionDataCurrentPhoneErrors"
+                                @input="$v.distributionDataCurrent.phone.$touch()"
+                                @blur="$v.distributionDataCurrent.phone.$touch()"></v-text-field>
+                        </v-col>
+
+                        <v-col cols=12>
+                            <v-textarea v-model="distributionDataCurrent.address" dense outlined label="Domicilio"
+                                :error-messages="distributionDataCurrentAddressErrors"
+                                @input="$v.distributionDataCurrent.address.$touch()"
+                                @blur="$v.distributionDataCurrent.address.$touch()"></v-textarea>
+                        </v-col>
+                    </v-row>
+                </v-card-text>
+
+                <v-card-actions>
+                    <v-spacer></v-spacer>
+
+                    <v-btn @click="closeDistributionElement()" small plain color="error">
+                        Cerrar
+                    </v-btn>
+
+                    <v-btn @click="saveDistributionElement()" small plain color="primary">
+                        Guardar
+                    </v-btn>
+                </v-card-actions>
+            </v-card>
+        </v-dialog>
+
+        <v-dialog v-model="groupDialog" max-width="750px" scrollable>
+            <v-card>
+                <v-card-title>
+                    <span class="text-h5">{{ formGroupTitle }}</span>
+                </v-card-title>
+
+                <v-card-subtitle>
+                    hola
+                </v-card-subtitle>
+
+                <v-card-text class="pt-2">
+                    <v-text-field v-model="groupEditedItem.name" label="Nombre" hide-details outlined
+                        dense></v-text-field>
+
+                    <br>
+
+                    <v-data-table :headers="textHeaders" :items="groupEditedItem.texts" :items-per-page="-1"
+                        hide-default-footer>
+                        <template v-slot:top>
+                            <v-row>
+                                <v-col align="right">
+                                    <v-dialog v-model="textDialog" max-width="500px">
+                                        <template v-slot:activator="{ on, attrs }">
+                                            <v-btn small outlined color="primary" dark class="mb-2" v-bind="attrs"
+                                                v-on="on">
+                                                Agregar descripción
+                                            </v-btn>
+                                        </template>
+
+                                        <v-card>
+                                            <v-card-title>
+                                                <span class="text-h5">{{ formTextTitle }}</span>
+                                            </v-card-title>
+
+                                            <v-card-text>
+                                                <v-textarea v-model="textEditedItem.name" label="Descripción"
+                                                    hide-details outlined dense no-resize>
+                                                </v-textarea>
+                                            </v-card-text>
+
+                                            <v-card-actions>
+                                                <v-spacer></v-spacer>
+
+                                                <v-btn text @click="closeText">
+                                                    Cancelar
+                                                </v-btn>
+                                                <v-btn color="primary" text @click="saveText">
+                                                    Guardar
+                                                </v-btn>
+                                            </v-card-actions>
+                                        </v-card>
+                                    </v-dialog>
+                                </v-col>
+                            </v-row>
+                        </template>
+
+                        <template v-slot:[`item.actions`]="{ item, index }">
+                            <v-btn icon @click="moveTextToUp(index)" :disabled="index === 0">
+                                <v-icon>mdi-arrow-up</v-icon>
+                            </v-btn>
+                            <v-btn icon @click="moveTextToDown(index)"
+                                :disabled="index === groupEditedItem.texts.length - 1">
+                                <v-icon>mdi-arrow-down</v-icon>
+                            </v-btn>
+                            <v-btn icon @click="editTextItem(item)">
+                                <v-icon>mdi-pencil</v-icon>
+                            </v-btn>
+                            <v-btn icon @click="deleteTextItem(item)">
+                                <v-icon>mdi-delete</v-icon>
+                            </v-btn>
+                        </template>
+                    </v-data-table>
+                </v-card-text>
+
+                <v-card-actions>
+                    <v-spacer></v-spacer>
+                    <v-btn text @click="closeGroup">
+                        Cancelar
+                    </v-btn>
+                    <v-btn color="primary" text @click="saveGroup">
+                        Guardar
+                    </v-btn>
+                </v-card-actions>
+            </v-card>
+        </v-dialog>
+
+        <v-dialog v-model="guarantyDialog" max-width="1100px" scrollable>
+            <v-card>
+                <v-card-title>
+                    <span class="text-h5">{{ formGuarantyTitle }}</span>
+
+                    <v-spacer></v-spacer>
+                </v-card-title>
+
+                <v-card-subtitle>
+                    Ingresar la descripción de la garantía
+                </v-card-subtitle>
+
+                <v-card-text class="pt-2">
+                    <v-textarea v-model="guarantyEditedItem.name" label="Descripción de la Garantía" outlined dense
+                        no-resize hide-details>
+                    </v-textarea>
+                </v-card-text>
+                <v-card-actions>
+                    <v-spacer></v-spacer>
+                    <v-btn text @click="closeGuaranty">Cancelar</v-btn>
+                    <v-btn color="primary" text @click="saveGuaranty">Guardar</v-btn>
+                </v-card-actions>
+            </v-card>
+        </v-dialog>
+    </div>
+</template>
+
+
+<script>
+import { validationMixin } from "vuelidate";
+import { required } from "vuelidate/lib/validators";
+import processServices from "@/services/process";
+import catalogServices from "@/services/catalogs";
+
+export default {
+    name: 'ProcessRequisitionNewPage',
+    layout: 'admin',
+    mixins: [validationMixin],
+    validations: {
+        requisitionData: {
+            budgetItemId: { required },
+            departmentId: { required },
+            fileOne: { required },
+            fileTwo: {
+
+            },
+            fileThree: {
+
+            },
+        },
+
+        itemDataCurrent: {
+            itemId: { required },
+            amount: { required },
+        },
+
+        distributionDataCurrent: {
+            amount: { required },
+            center: { required },
+            user: { required },
+            address: { required },
+            contact: { required },
+            phone: { required },
+        },
+    },
+    data() {
+        return {
+            title: this.$t('admin.process.requisition.new.title'),
+            routes: [
+                {
+                    text: this.$t('admin.home.title'),
+                    disabled: false,
+                    href: this.localePath("/dashboard/process/requisition"),
+                },
+                {
+                    text: this.$t('admin.process.requisition.new.title'),
+                    disabled: true,
+                    href: this.localePath("/dashboard/process/requisition/new"),
+                },
+            ],
+
+            step: 1,
+
+            budgetItemsData: [],
+            budgetItemsLoading: false,
+
+            itemsData: [],
+            itemsHeaders: [
+                {
+                    text: 'Producto/Servicio',
+                    align: 'start',
+                    sortable: true,
+                    value: 'itemId',
+                },
+                {
+                    text: 'Cantidad',
+                    align: 'center',
+                    sortable: true,
+                    value: 'amount',
+                },
+                {
+                    text: this.$t('actions'),
+                    align: 'center',
+                    sortable: true,
+                    value: 'actions',
+                },
+            ],
+            itemDialog: false,
+            itemSearch: null,
+            itemsLoading: false,
+            itemDataCurrent: {
+                itemId: null,
+                amount: null,
+                mode: "group",
+                distribution: [],
+                guarantees: [],
+                characteristics: [],
+            },
+            itemDataDefault: {
+                itemId: null,
+                amount: null,
+                mode: "group",
+                distribution: [],
+                guarantees: [],
+                characteristics: [],
+            },
+            itemIndex: -1,
+
+            branchsData: [],
+            branchsLoading: false,
+
+            departmentsData: [],
+            departmentsLoading: false,
+
+            requisitionData: {
+                budgetItemId: null,
+                departmentId: null,
+                hasFileTwo: false,
+                hasFileThree: false,
+                fileOne: null,
+                fileTwo: null,
+                fileThree: null,
+                items: [],
+            },
+
+            distributionError: false,
+            distributionDialog: false,
+            distributionIndex: -1,
+            elementIndex: -1,
+            distributionDataCurrent: {
+                amount: null,
+                center: null,
+                user: null,
+                address: null,
+                contact: null,
+                phone: null,
+            },
+            distributionDataDefault: {
+                amount: null,
+                center: null,
+                user: null,
+                address: null,
+                contact: null,
+                phone: null,
+            },
+
+            userData: [],
+            userLoading: false,
+
+            validationErrors: [],
+
+            rulesFile: [
+                value => !value || value.size < 5000000 || 'Avatar size should be less than 5 MB!',
+            ],
+
+            budget: null,
+            expanded: [],
+            activeTab: null,
+
+            // Characteristics
+            groupHeaders: [
+                { text: 'Orden', value: 'order', sortable: false },
+                { text: 'Grupo', value: 'name', sortable: false },
+                { text: 'Acciones', value: 'actions', sortable: false },
+            ],
+            groupEditedIndex: -1,
+            groupEditedItem: {
+                name: null,
+                order: null,
+                texts: [],
+            },
+            groupDefaultItem: {
+                name: null,
+                order: null,
+                texts: [],
+            },
+            groupDialog: false,
+            groupDialogDelete: false,
+
+            textHeaders: [
+                { text: 'Orden', value: 'order', sortable: false },
+                { text: 'Descripción', value: 'name', sortable: false },
+                { text: 'Acciones', value: 'actions', sortable: false },
+            ],
+            textEditedIndex: -1,
+            textEditedItem: {
+                name: null,
+                order: null,
+            },
+            textDefaultItem: {
+                name: null,
+                order: null,
+            },
+            textDialog: false,
+            textDialogDelete: false,
+
+            // Guarantees
+            guaranteesHeaders: [
+                { text: 'Orden', value: 'order', sortable: false },
+                { text: 'Descripción', value: 'name', sortable: false },
+                { text: 'Acciones', value: 'actions', sortable: false },
+            ],
+            guarantyEditedIndex: -1,
+            guarantyEditedItem: {
+                name: '',
+                order: null,
+                params: []
+            },
+            guarantyDefaultItem: {
+                name: '',
+                order: null,
+                params: []
+            },
+            guarantyDialog: false,
+            guarantyDialogDelete: false,
+        };
+    },
+    mounted() {
+        this.getAvaiblesBudgetItems();
+        this.getAvaiblesBranchs();
+        this.getUserData();
+        this.getAvaiblesDepartments();
+        this.getDataUser();
+    },
+    methods: {
+        async getAvaiblesBudgetItems() {
+            this.budgetItemsLoading = true;
+
+            this.$axios.get(catalogServices.budgetItem.getList)
+                .then((response) => {
+                    this.budgetItemsData = response.data;
+                })
+                .catch((error) => {
+                    this.$awn.alert(error)
+                })
+                .finally(() => this.budgetItemsLoading = false)
+
+        },
+        async GetItemsByBudgetItem(budgetItemId) {
+            this.itemsLoading = true;
+            let url = catalogServices.item.filterByBudgetItem(budgetItemId);
+
+            this.$axios.get(url)
+                .then((response) => {
+                    this.itemsData = response.data;
+                })
+                .catch((error) => {
+                    this.$awn.alert(error)
+                })
+                .finally(() => this.itemsLoading = false)
+
+        },
+        async getAvaiblesBranchs() {
+            this.branchsLoading = true;
+
+            this.$axios.get(catalogServices.center.getList)
+                .then((response) => {
+                    this.branchsData = response.data;
+                })
+                .catch((error) => {
+                    this.$awn.alert(error)
+                })
+                .finally(() => this.branchsLoading = false)
+
+        },
+        async getUserData() {
+            this.userLoading = true;
+            this.userData = [];
+
+            let url = catalogServices.user.getList;
+
+            this.$axios
+                .get(url)
+                .then((response) => {
+                    this.userData = response.data;
+                })
+                .catch((error) => {
+                    this.$awn.alert(error)
+                })
+                .finally(() => (this.userLoading = false));
+        },
+        async getAvaiblesDepartments() {
+            this.departmentsLoading = true;
+
+            this.$axios.get(catalogServices.division.getList)
+                .then((response) => {
+                    this.departmentsData = response.data;
+                })
+                .catch((error) => {
+                    this.$awn.alert(error)
+                })
+                .finally(() => this.departmentsLoading = false)
+        },
+        async getDataUser() {
+            let url = catalogServices.user.getItem(this.$auth.user.email);
+
+            this.$axios.get(url)
+                .then(response => {
+                    let { data } = response;
+
+                    this.requisitionData.departmentId = data.usua_IdDireccion;
+                })
+                .catch(error => {
+                    this.$awn.alert(error);
+                });
+        },
+        async validatedBudget(budgetItemId) {
+            let url = processServices.requisition.validatedBudget(this.requisitionData.departmentId, budgetItemId);
+
+            this.$axios.get(url)
+                .then(response => {
+                    let { data } = response;
+
+                    this.budget = data;
+                })
+                .catch(error => {
+                    this.$awn.alert(error);
+                });
+        },
+        // 
+        lastStep() {
+            this.validationErrors = [];
+            this.step -= 1;
+        },
+        nextStep() {
+            switch (this.step) {
+                case 1:
+                    this.validateGeneralData();
+                    break;
+                case 2:
+                    this.validateFormatRequest();
+                    break;
+                case 3:
+                    this.validateDistribution();
+                    break;
+                default:
+                    break;
+            }
+        },
+        validateGeneralData() {
+            this.$v.requisitionData.$touch();
+
+            if (!this.$v.requisitionData.$invalid) {
+                if (this.requisitionData.hasFileTwo) {
+                    if (!this.requisitionData.fileTwo) {
+                        return;
+                    }
+                }
+
+                if (this.requisitionData.hasFileThree) {
+                    if (!this.requisitionData.hasFileThree) {
+                        return;
+                    }
+                }
+
+                if (this.budget > 0) {
+                    this.step += 1;
+                }
+            }
+        },
+        validateFormatRequest() {
+            this.validationErrors = [];
+
+            if (this.requisitionData.items.length == 0) {
+                this.validationErrors.push(`Se necesita minimo un producto/servicio`);
+            }
+
+            if (this.validationErrors.length === 0) {
+                this.step += 1;
+            }
+        },
+        validateDistribution() {
+            this.distributionError = false;
+
+            if (!this.completedRecords.isValid) {
+                this.distributionError = true;
+            }
+            else {
+                this.step += 1;
+            }
+        },
+        async saveForm() {
+            let url = processServices.requisition.createMyRequest;
+
+            let formData = new FormData();
+            formData.append('budgetItemId', this.requisitionData.budgetItemId || '');
+            formData.append('departmentId', this.requisitionData.departmentId);
+            formData.append('requisitionPriorityId', this.requisitionData.requisitionPriorityId);
+            formData.append('requisitionCategoryId', this.requisitionData.requisitionCategoryId);
+            formData.append('fileOne', this.requisitionData.fileOne)
+
+            if (this.requisitionData.fileTwo) formData.append('fileTwo', this.requisitionData.fileTwo);
+            if (this.requisitionData.fileThree) formData.append('fileThree', this.requisitionData.fileThree);
+
+            formData.append('itemsJson', JSON.stringify(this.requisitionData.items));
+
+            this.$awn.asyncBlock(
+                this.$axios.post(url, formData),
+                res => {
+                    this.$awn.success("cool")
+
+                    this.closeForm();
+                },
+                error => this.$awn.alert(error)
+            )
+        },
+        closeForm() {
+            this.$router.push(this.localePath("/dashboard/process/requisition"));
+        },
+        // For item table
+        addItem() {
+            this.$v.itemDataCurrent.$touch();
+            console.log(this.itemDataCurrent);
+
+            if (!this.$v.itemDataCurrent.$invalid) {
+                if (this.itemIndex > -1) {
+                    Object.assign(this.requisitionData.items[this.itemIndex], this.itemDataCurrent)
+                }
+                else {
+                    this.requisitionData.items.push(this.itemDataCurrent);
+                }
+
+                this.closeItem();
+            }
+        },
+        editItem(item) {
+            this.itemIndex = this.requisitionData.items.indexOf(item)
+            this.itemDataCurrent = Object.assign({}, item)
+            this.itemDialog = true
+        },
+        deleteItem(index) {
+            this.requisitionData.items.splice(index, 1);
+        },
+        closeItem() {
+            this.itemDialog = false
+            this.$nextTick(() => {
+                this.itemDataCurrent = Object.assign({}, this.itemDataDefault)
+                this.itemIndex = -1
+                this.$v.itemDataCurrent.$reset();
+            })
+        },
+        // For distribution
+        filterItems(item, queryText, itemText) {
+            const searchText = queryText.toLowerCase();
+            return (
+                item.sku.toLowerCase().includes(searchText) ||
+                item.shortName.toLowerCase().includes(searchText)
+            );
+        },
+        canAddDistribution(item) {
+            const totalDistribution = item.distribution.reduce(
+                (sum, dist) => sum + parseFloat(dist.amount || 0),
+                0
+            );
+            return totalDistribution !== parseFloat(item.amount || 0);
+        },
+        addDistributionElement(item) {
+            this.distributionIndex = this.requisitionData.items.indexOf(item);
+            this.elementIndex = -1;
+
+            this.distributionDialog = true;
+        },
+        editDistributionElement(item, element) {
+            this.distributionIndex = this.requisitionData.items.indexOf(item);
+            this.elementIndex = this.requisitionData.items[this.distributionIndex].distribution.indexOf(element);
+
+            this.distributionDataCurrent = Object.assign({}, element); // Crear una copia independiente
+            this.distributionDialog = true;
+        },
+        saveDistributionElement() {
+            this.$v.distributionDataCurrent.$touch();
+
+            if (!this.$v.distributionDataCurrent.$invalid) {
+                // Validar cantidad no exceda el límite
+                const currentTotal = this.requisitionData.items[this.distributionIndex].distribution.reduce(
+                    (sum, dist) => sum + parseFloat(dist.amount || 0),
+                    0
+                );
+
+                const remainingAmount = parseFloat(this.requisitionData.items[this.distributionIndex].amount) - currentTotal;
+
+                if (this.elementIndex > -1) {
+                    const newTotal =
+                        currentTotal - parseFloat(this.requisitionData.items[this.distributionIndex].distribution[this.elementIndex].amount) +
+                        parseFloat(this.distributionDataCurrent.amount);
+
+                    if (newTotal > parseFloat(this.requisitionData.items[this.distributionIndex].amount)) {
+                        this.$awn.alert(
+                            `La cantidad total no puede superar el límite de ${this.requisitionData.items[this.distributionIndex].amount}.`,
+                            { labels: { alert: "Error" }, durations: { alert: 3000 } }
+                        );
+                        return;
+                    }
+
+                    Object.assign(
+                        this.requisitionData.items[this.distributionIndex].distribution[this.elementIndex],
+                        this.distributionDataCurrent
+                    );
+                } else {
+                    if (parseFloat(this.distributionDataCurrent.amount) > remainingAmount) {
+                        this.$awn.alert(
+                            `La cantidad restante disponible es ${remainingAmount}. Por favor ajusta el valor.`,
+                            { labels: { alert: "Error" }, durations: { alert: 3000 } }
+                        );
+                        return;
+                    }
+
+                    this.requisitionData.items[this.distributionIndex].distribution.push({
+                        ...this.distributionDataCurrent // Agregar una copia independiente
+                    });
+                }
+
+                this.closeDistributionElement();
+            }
+        },
+        deleteDistributionElement(distribution, index) {
+            let distributionIndex = this.requisitionData.items.indexOf(distribution);
+            this.requisitionData.items[distributionIndex].distribution.splice(index, 1);
+
+            this.closeDistributionElement();
+        },
+        closeDistributionElement() {
+            this.distributionDialog = false;
+
+            this.$nextTick(() => {
+                this.distributionDataCurrent = Object.assign({}, this.distributionDataDefault); // Crear una copia
+                this.distributionIndex = -1;
+                this.elementIndex = -1;
+
+                this.$v.distributionDataCurrent.$reset();
+            });
+        },
+        // Group
+        editGroupItem(item) {
+            this.groupEditedIndex = this.itemDataCurrent.characteristics.indexOf(item)
+            this.groupEditedItem = Object.assign({}, item)
+            this.groupDialog = true
+        },        
+        saveGroup() {
+            if (this.groupEditedIndex > -1) {
+                Object.assign(this.itemDataCurrent.characteristics[this.groupEditedIndex], this.groupEditedItem)
+            } else {
+                let order = this.itemDataCurrent.characteristics.length + 1;
+                this.groupEditedItem.order = order;
+
+                this.itemDataCurrent.characteristics.push(this.groupEditedItem)
+            }
+            this.closeGroup()
+        },
+        deleteGroupItem(item) {
+            this.$awn.confirm(
+                "¿Estás seguro de que deseas eliminar esta caracteristica?", // Mensaje de confirmación
+                () => {
+                    // Si el usuario confirma
+                    this.groupEditedIndex = this.itemDataCurrent.characteristics.indexOf(item)
+                    this.groupEditedItem = Object.assign({}, item)
+
+                    // Aquí puedes ejecutar la lógica para eliminarlo
+                    this.itemDataCurrent.characteristics.splice(this.groupEditedIndex, 1)
+
+                    this.$awn.success("Caracteristica eliminada exitosamente.");
+                },
+                () => {
+                    // Si el usuario cancela
+                    this.$awn.info("Eliminación cancelada.");
+                }
+            );
+        },
+        closeGroup() {
+            this.groupDialog = false
+            this.$nextTick(() => {
+                this.groupEditedItem = Object.assign({}, this.groupDefaultItem)
+                this.groupEditedIndex = -1
+            })
+        },
+        moveGroupToUp(index) {
+            if (index > 0) {
+                let temp = this.itemDataCurrent.characteristics[index - 1];
+                this.$set(this.itemDataCurrent.characteristics, index - 1, this.itemDataCurrent.characteristics[index]);
+                this.$set(this.itemDataCurrent.characteristics, index, temp);
+            }
+        },
+        moveGroupToDown(index) {
+            if (index < this.itemDataCurrent.characteristics.length - 1) {
+
+                let temp = this.itemDataCurrent.characteristics[index + 1];
+                this.$set(this.itemDataCurrent.characteristics, index + 1, this.itemDataCurrent.characteristics[index]);
+                this.$set(this.itemDataCurrent.characteristics, index, temp);
+            }
+        },
+        reorderGroups() {
+            this.itemDataCurrent.characteristics.forEach((group, index) => {
+                group.order = index + 1;
+            });
+        },
+        // Text
+        editTextItem(item) {
+            this.textEditedIndex = this.groupEditedItem.texts.indexOf(item)
+            this.textEditedItem = Object.assign({}, item)
+            this.textDialog = true
+        },
+        saveText() {
+            if (this.textEditedIndex > -1) {
+                Object.assign(this.groupEditedItem.texts[this.textEditedIndex], this.textEditedItem)
+            } else {
+                let order = this.groupEditedItem.texts.length + 1;
+                this.textEditedItem.order = order;
+
+                this.groupEditedItem.texts.push(this.textEditedItem);
+            }
+            this.closeText()
+        },
+        deleteTextItem(item) {
+            this.$awn.confirm(
+                "¿Estás seguro de que deseas eliminar este texto?", // Mensaje de confirmación
+                () => {
+                    // Si el usuario confirma
+                    this.textEditedIndex = this.groupEditedItem.texts.indexOf(item)
+                    this.textEditedItem = Object.assign({}, item)
+
+                    // Aquí puedes ejecutar la lógica para eliminarlo
+                    this.groupEditedItem.texts.splice(this.textEditedIndex, 1)
+
+                    this.$awn.success("Texto eliminada exitosamente.");
+                },
+                () => {
+                    // Si el usuario cancela
+                    this.$awn.info("Eliminación cancelada.");
+                }
+            );
+        },
+        closeText() {
+            this.textDialog = false
+            this.$nextTick(() => {
+                this.textEditedItem = Object.assign({}, this.textDefaultItem)
+                this.textEditedIndex = -1
+            })
+        },
+        moveTextToUp(index) {
+            if (index > 0) {
+
+                let temp = this.groupEditedItem.texts[index - 1];
+                this.$set(this.groupEditedItem.texts, index - 1, this.groupEditedItem.texts[index]);
+                this.$set(this.groupEditedItem.texts, index, temp);
+            }
+        },
+        moveTextToDown(index) {
+            if (index < this.groupEditedItem.texts.length - 1) {
+
+                let temp = this.groupEditedItem.texts[index + 1];
+                this.$set(this.groupEditedItem.texts, index + 1, this.groupEditedItem.texts[index]);
+                this.$set(this.groupEditedItem.texts, index, temp);
+            }
+        },
+        reorderTexts() {
+            this.groupEditedItem.texts.forEach((text, index) => {
+                text.order = index + 1;
+            });
+        },
+        // Guarantees
+        editGuarantyItem(item) {
+            this.guarantyEditedIndex = this.itemDataCurrent.guarantees.indexOf(item)
+            this.guarantyEditedItem = Object.assign({}, item)
+            this.guarantyDialog = true
+        },
+        saveGuaranty() {
+            if (this.guarantyEditedIndex > -1) {
+                Object.assign(this.itemDataCurrent.guarantees[this.guarantyEditedIndex], this.guarantyEditedItem)
+            } else {
+                let order = this.itemDataCurrent.guarantees.length + 1;
+                this.guarantyEditedItem.order = order;
+
+                this.itemDataCurrent.guarantees.push(this.guarantyEditedItem)
+            }
+            this.closeGuaranty()
+        },
+        deleteGuarantyItem(item) {
+            this.$awn.confirm(
+                "¿Estás seguro de que deseas eliminar esta garantía?", // Mensaje de confirmación
+                () => {
+                    // Si el usuario confirma
+                    this.guarantyEditedIndex = this.itemDataCurrent.guarantees.indexOf(item);
+                    this.guarantyEditedItem = Object.assign({}, item);
+
+                    // Aquí puedes ejecutar la lógica para eliminarlo
+                    this.itemDataCurrent.guarantees.splice(this.guarantyEditedIndex, 1);
+
+                    this.$awn.success("Garantía eliminada exitosamente.");
+                },
+                () => {
+                    // Si el usuario cancela
+                    this.$awn.info("Eliminación cancelada.");
+                }
+            );
+        },
+        closeGuaranty() {
+            this.guarantyDialog = false
+            this.$nextTick(() => {
+                this.guarantyEditedItem = Object.assign({}, this.guarantyDefaultItem)
+                this.guarantyEditedIndex = -1
+            })
+        },
+        moveGuarantyToUp(index) {
+            if (index > 0) {
+                let temp = this.itemDataCurrent.guarantees[index - 1];
+                this.$set(this.itemDataCurrent.guarantees, index - 1, this.itemDataCurrent.guarantees[index]);
+                this.$set(this.itemDataCurrent.guarantees, index, temp);
+            }
+        },
+        moveGuarantyToDown(index) {
+            if (index < this.itemDataCurrent.guarantees.length - 1) {
+                let temp = this.itemDataCurrent.guarantees[index + 1];
+                this.$set(this.itemDataCurrent.guarantees, index + 1, this.itemDataCurrent.guarantees[index]);
+                this.$set(this.itemDataCurrent.guarantees, index, temp);
+            }
+        },
+        reorderGuarantees() {
+            this.itemDataCurrent.guarantees.forEach((guaranty, index) => {
+                guaranty.order = index + 1;
+            });
+        },
+    },
+    computed: {
+        requisitionDataBudgetItemIdErrors() {
+            const errors = [];
+            if (!this.$v.requisitionData.budgetItemId.$dirty) return errors;
+
+            !this.$v.requisitionData.budgetItemId.required && errors.push("La partida es requerida");
+
+            return errors;
+        },
+        requisitionDataDepartmentIdErrors() {
+            const errors = [];
+            if (!this.$v.requisitionData.departmentId.$dirty) return errors;
+
+            !this.$v.requisitionData.departmentId.required && errors.push("La descripción es requerida");
+
+            return errors;
+        },
+        requisitionDataFileOneErrors() {
+            const errors = [];
+            if (!this.$v.requisitionData.fileOne.$dirty) return errors;
+
+            !this.$v.requisitionData.fileOne.required && errors.push("La cotización es requerida");
+
+            return errors;
+        },
+        requisitionDataFileTwoErrors() {
+            const errors = [];
+            if (!this.$v.requisitionData.fileTwo.$dirty) return errors;
+
+            if (this.requisitionData.hasFileTwo && !this.$v.requisitionData.fileTwo.required) {
+                errors.push("El anexo 2 es requerido.");
+            }
+
+            return errors;
+        },
+        requisitionDataFileThreeErrors() {
+            const errors = [];
+            if (!this.$v.requisitionData.fileThree.$dirty) return errors;
+
+            if (this.requisitionData.hasFileThree && !this.$v.requisitionData.fileThree.required) {
+                errors.push("El validación de infraestructura es requerido.");
+            }
+
+            return errors;
+        },
+        // 
+        itemDataCurrentCurrentItemIdErrors() {
+            const errors = [];
+            if (!this.$v.itemDataCurrentCurrent.itemId.$dirty) return errors;
+
+            !this.$v.itemDataCurrent.itemId.required && errors.push("La descripción es requerida");
+
+            return errors;
+        },
+        itemDataCurrentAmountErrors() {
+            const errors = [];
+            if (!this.$v.itemDataCurrent.amount.$dirty) return errors;
+
+            !this.$v.itemDataCurrent.amount.required && errors.push("La descripción es requerida");
+
+            return errors;
+        },
+        itemDataCurrentModeErrors() {
+            const errors = [];
+            if (!this.$v.itemDataCurrent.mode.$dirty) return errors;
+
+            !this.$v.itemDataCurrent.mode.required && errors.push("La descripción es requerida");
+
+            return errors;
+        },
+        // 
+        distributionDataCurrentAmountErrors() {
+            const errors = [];
+            if (!this.$v.distributionDataCurrent.amount.$dirty) return errors;
+
+            !this.$v.distributionDataCurrent.amount.required && errors.push("La descripción es requerida");
+
+            return errors;
+        },
+        distributionDataCurrentCenterErrors() {
+            const errors = [];
+            if (!this.$v.distributionDataCurrent.center.$dirty) return errors;
+
+            !this.$v.distributionDataCurrent.center.required && errors.push("La descripción es requerida");
+
+            return errors;
+        },
+        distributionDataCurrentUserErrors() {
+            const errors = [];
+            if (!this.$v.distributionDataCurrent.user.$dirty) return errors;
+
+            !this.$v.distributionDataCurrent.user.required && errors.push("La descripción es requerida");
+
+            return errors;
+        },
+        distributionDataCurrentContactErrors() {
+            const errors = [];
+            if (!this.$v.distributionDataCurrent.contact.$dirty) return errors;
+
+            !this.$v.distributionDataCurrent.contact.required && errors.push("La descripción es requerida");
+
+            return errors;
+        },
+        distributionDataCurrentPhoneErrors() {
+            const errors = [];
+            if (!this.$v.distributionDataCurrent.phone.$dirty) return errors;
+
+            !this.$v.distributionDataCurrent.phone.required && errors.push("La descripción es requerida");
+
+            return errors;
+        },
+        distributionDataCurrentAddressErrors() {
+            const errors = [];
+            if (!this.$v.distributionDataCurrent.address.$dirty) return errors;
+
+            !this.$v.distributionDataCurrent.address.required && errors.push("La descripción es requerida");
+
+            return errors;
+        },
+        //
+        itemsDataFilter() {
+            return this.itemsData.filter(item => {
+                // Mostrar el elemento seleccionado actual, aunque ya esté en requisitionData.items
+                return item.id === this.itemDataCurrent.itemId ||
+                    !this.requisitionData.items.some(selectedItem => selectedItem.itemId === item.id);
+            });
+        },
+
+        formTitle() {
+            return this.itemIndex === -1 ? 'Agregar material ' : 'Editar material '
+        },
+        completedRecords() {
+            let totalItems = 0;
+            let completedItems = 0;
+
+            this.requisitionData.items.forEach(item => {
+                totalItems += parseInt(item.amount, 10);
+
+
+                item.distribution.forEach(element => {
+
+                    if (element.center && element.user && element.address && element.contact) {
+                        completedItems += parseInt(element.amount, 10);
+                    }
+                });
+            });
+
+            return {
+                text: `${completedItems} de ${totalItems}`,
+                isValid: totalItems == completedItems && totalItems > 0
+            };
+        },
+        itemDetails() {
+            // Crear un objeto que mapee itemId a un string con sku y name
+            return this.itemsData.reduce((acc, item) => {
+                acc[item.id] = `${item.sku} - ${item.shortName}`;
+                return acc;
+            }, {});
+        },
+        formDistributionTitle() {
+            return this.elementIndex === -1 ? 'Agregar distribución ' : 'Editar distribución '
+        },
+        formGuarantyTitle() {
+            return this.guarantyEditedIndex === -1 ? 'Nueva garantia' : 'Editar garantia'
+        },
+
+        // 
+        formattedBudget: {
+            get() {
+                return this.$options.filters.currency(this.budget);
+            },
+            set(value) {
+                this.budget = parseFloat(value.replace(/[^\d.-]/g, ''));
+            }
+        }
+    },
+    watch: {
+        "requisitionData.budgetItemId"(value) {
+            if (value != null) {
+                this.validatedBudget(value);
+
+                this.GetItemsByBudgetItem(value);
+            }
+            else {
+                this.budget = null
+            }
+        },
+        "itemDataCurrent.itemId"(value) {
+            if (value != null) {
+                let item = this.itemsData.find(item => item.id == value);
+
+                this.itemDataCurrent.characteristics = item.characteristics;
+                this.itemDataCurrent.guarantees = item.guarantees;
+            } else {
+                this.itemDataCurrent.characteristics = [];
+                this.itemDataCurrent.guarantees = [];
+            }
+        },
+
+        'groupEditedItem.texts': {
+            handler() {
+                this.reorderTexts();
+            },
+            deep: true
+        },
+        'itemDataCurrent.characteristics': {
+            handler() {
+                this.reorderGroups();
+            },
+            deep: true
+        },
+        'itemDataCurrent.guarantees': {
+            handler() {
+                this.reorderGuarantees();
+            },
+            deep: true
+        },
+    },
+    head() {
+        return {
+            title: this.title
+        }
+    }
+}
+</script>
